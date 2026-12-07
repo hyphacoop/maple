@@ -1,5 +1,6 @@
 import * as fs from "fs"
 import * as yaml from "js-yaml"
+import { chunk } from "lodash"
 import * as path from "path"
 import { Timestamp } from "../../functions/src/firebase"
 import { createMemberSearchIndex } from "../../functions/src/members/createMemberSearchIndex"
@@ -23,7 +24,11 @@ import { Script } from "./types"
  */
 const COURT = 194
 const SAMPLE = "student-learning-and-mental-health"
-const WAIT_MS = 180_000
+const WAIT_MS = 300_000
+/** Ids per scraper batch. A batch runs as one function call, bills one after
+ * another, and gives up after 240s; a bill whose PDF text cannot be fetched
+ * takes about 30s, so small batches, run side by side, each finish in time. */
+const PER_BATCH = 4
 /** The sample authors whose profiles are private. */
 const PRIVATE = new Set(["seed-conference-2", "seed-cosign-1"])
 
@@ -141,7 +146,11 @@ export const script: Script = async ctx => {
     ["bills", [...bills]],
     ["members", [...members]]
   ] as const)
-    await db.collection(`/scrapers/${name}/batches`).add({ court: COURT, ids })
+    await Promise.all(
+      chunk(ids, PER_BATCH).map(ids =>
+        db.collection(`/scrapers/${name}/batches`).add({ court: COURT, ids })
+      )
+    )
   console.log(`queued ${bills.size} bills and ${members.size} members`)
 
   const want = [
