@@ -18,16 +18,24 @@ import { EditProfileHeader } from "./EditProfileHeader"
 import { FollowingTab } from "./FollowingTab"
 import { PersonalInfoTab } from "./PersonalInfoTab"
 import ProfileSettingsModal from "./ProfileSettingsModal"
-import { VerifyAccountSection } from "components/shared"
+import { TitledSectionCard, VerifyAccountSection } from "components/shared"
 import { StyledTabContent } from "./StyledEditProfileComponents"
 import { TestimoniesTab } from "./TestimoniesTab"
+import { ConferenceInputList } from "components/ProfilePage/ProfileConferenceInput"
 import { useFlags } from "components/featureFlags"
 import LoginPage from "components/Login/Login"
 import { PendingUpgradeBanner } from "components/PendingUpgradeBanner"
 import { FollowersTab } from "./FollowersTab"
 import { TabsRow } from "components/OurTeam/OurTeam"
+import styled from "styled-components"
 
-const tabTitle = ["about-you", "testimonies", "following", "followers"] as const
+const tabTitle = [
+  "about-you",
+  "testimonies",
+  "conference-input",
+  "following",
+  "followers"
+] as const
 export type TabTitles = (typeof tabTitle)[number]
 
 export default function EditProfile({
@@ -145,6 +153,24 @@ export function EditProfileForm({
       )
     },
     {
+      title: t("tabs.conferenceInput"),
+      eventKey: "conference-input",
+      // It listens to the author's input, so not until it is opened.
+      mountOnEnter: true,
+      content: (
+        <Row className="mt-0">
+          <Col xs={12} md={8}>
+            <TitledSectionCard
+              className="mt-3 mb-4"
+              title={t("tabs.conferenceInput")}
+            >
+              <ConferenceInputList uid={uid} />
+            </TitledSectionCard>
+          </Col>
+        </Row>
+      )
+    },
+    {
       title: t("tabs.following"),
       eventKey: "following",
       content: <FollowingTab className="mt-3 mb-4" />
@@ -175,9 +201,9 @@ export function EditProfileForm({
       </div>
     )
 
-  if (followOrg === false) {
-    tabs.splice(2, 1)
-  }
+  const shown = tabs.filter(
+    t => followOrg !== false || t.eventKey !== "following"
+  )
 
   return (
     <>
@@ -201,19 +227,24 @@ export function EditProfileForm({
               one column each, in a single tab list so the arrow keys move
               between them. */}
           <div>
-            <TabsRow className="py-2 g-0">
+            <Tabs className="py-2 g-0">
               <Nav className="our-team-tab">
-                {tabs.map(t => (
+                {shown.map(t => (
                   <Nav.Item key={t.eventKey} as={Col} className="text-center">
                     <Nav.Link eventKey={t.eventKey}>{t.title}</Nav.Link>
                   </Nav.Item>
                 ))}
               </Nav>
-            </TabsRow>
+            </Tabs>
           </div>
           <StyledTabContent>
-            {tabs.map(t => (
-              <TabPane key={t.eventKey} title={t.title} eventKey={t.eventKey}>
+            {shown.map(t => (
+              <TabPane
+                key={t.eventKey}
+                title={t.title}
+                eventKey={t.eventKey}
+                mountOnEnter={"mountOnEnter" in t && t.mountOnEnter}
+              >
                 {t.content}
               </TabPane>
             ))}
@@ -234,3 +265,18 @@ export function EditProfileForm({
     </>
   )
 }
+
+/** A label that wraps keeps its underline in line with the others: each tab
+ * is as tall as the row, its label on the underline. */
+const Tabs = styled(TabsRow)`
+  .nav-item {
+    display: flex;
+  }
+
+  .nav-link {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+`

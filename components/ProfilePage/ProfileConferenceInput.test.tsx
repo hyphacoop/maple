@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import type { ConferenceTestimony } from "components/db"
 import { ProfileConferenceInput } from "./ProfileConferenceInput"
 
@@ -13,9 +13,8 @@ jest.mock("next-i18next", () => ({
   })
 }))
 
-const mockPush = jest.fn()
-jest.mock("next/router", () => ({ useRouter: () => ({ push: mockPush }) }))
-jest.mock("components/auth", () => ({ useAuth: () => ({ user: undefined }) }))
+let mockUser: { uid: string } | undefined
+jest.mock("components/auth", () => ({ useAuth: () => ({ user: mockUser }) }))
 
 // What the profile's author has filed, as the hook reads it.
 let mockState: {
@@ -29,7 +28,10 @@ jest.mock("components/db", () => ({
 }))
 
 // The conferences that could be read, by id.
-const mockConferences = new Map<string, { title: string; name?: string }>()
+const mockConferences = new Map<
+  string,
+  { title: string; name?: string; status?: string }
+>()
 jest.mock("components/db/conferences", () => ({
   getConference: async (_court: number, id: string) => mockConferences.get(id)
 }))
@@ -73,8 +75,8 @@ const mount = (state: Partial<typeof mockState>) => {
 
 describe("ProfileConferenceInput", () => {
   beforeEach(() => {
-    mockPush.mockReset()
     mockConferences.clear()
+    mockUser = undefined
   })
 
   it("says so when the author has filed nothing", () => {
@@ -113,6 +115,35 @@ describe("ProfileConferenceInput", () => {
     expect(screen.getByRole("link", { name: "Bill 1" })).toBeInTheDocument()
   })
 
+  it("offers the reader's own input to edit on its conference while it takes input", async () => {
+    mockUser = { uid: "u1" }
+    mockConferences.set("conf1", { title: "Phones", status: "appointed" })
+    mount({ items: [entry(1)] })
+    expect(
+      await screen.findByRole("link", { name: "conferenceInput.edit" })
+    ).toHaveAttribute("href", "/conferences/194/conf1?edit=1")
+  })
+
+  it("offers no edit on a closed conference", async () => {
+    mockUser = { uid: "u1" }
+    mockConferences.set("conf1", { title: "Phones", status: "reportFiled" })
+    mount({ items: [entry(1)] })
+    await screen.findByRole("link", { name: "Phones" })
+    expect(
+      screen.queryByRole("link", { name: "conferenceInput.edit" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers no edit on someone else's input", async () => {
+    mockUser = { uid: "u2" }
+    mockConferences.set("conf1", { title: "Phones", status: "appointed" })
+    mount({ items: [entry(1)] })
+    await screen.findByRole("link", { name: "Phones" })
+    expect(
+      screen.queryByRole("link", { name: "conferenceInput.edit" })
+    ).not.toBeInTheDocument()
+  })
+
   it("names the input a cosign cosigns, which opens its conference", () => {
     const parent = entry(2, { authorUid: "u2", fullName: "Sam Okafor" })
     mount({
@@ -125,7 +156,20 @@ describe("ProfileConferenceInput", () => {
       ],
       parents: new Map([["t2", parent]])
     })
-    fireEvent.click(screen.getByRole("button", { name: /Sam Okafor/ }))
-    expect(mockPush).toHaveBeenCalledWith("/conferences/194/conf2#input")
+    expect(screen.getByRole("link", { name: "Sam Okafor" })).toHaveAttribute(
+      "href",
+      "/conferences/194/conf2#input"
+    )
+  })
+
+  it("shows a cosign's position, and says so when it has no words", () => {
+    mount({
+      items: [entry(1, { cosignOfId: "t2", content: "" })],
+      parents: new Map([["t2", entry(2)]])
+    })
+    expect(
+      screen.getByText("input.position.passSomething.short")
+    ).toBeInTheDocument()
+    expect(screen.getByText("input.cosign_no_words")).toBeInTheDocument()
   })
 })
