@@ -350,8 +350,18 @@ const LinkNotice = styled(Notice)`
   margin-top: 0.625rem;
 `
 
-/** Why a link to cosign could not open the panel. */
-type LinkRefusal = "removed" | "not_cosignable" | "closed" | "filed"
+/** Why a link to cosign or to edit could not open the panel, as the key of
+ * what the page says. */
+type LinkRefusal =
+  | "cosign_link_removed"
+  | "cosign_link_not_cosignable"
+  | "cosign_link_closed"
+  | "cosign_link_filed"
+  | "edit_link_closed"
+
+/** The door a link last opened: signing in, then verifying the email, which
+ * signing in to an unverified account does not ask for by itself. */
+type Door = "start" | "verifyEmail"
 
 /** A band that holds at the top while the sections scroll under it, run out
  * to the page's gutters so what passes behind it is covered. On the left,
@@ -552,11 +562,33 @@ function Details({
     typeof router.query.cosign === "string" ? router.query.cosign : undefined
   const [refusal, setRefusal] = useState<LinkRefusal>()
   const [focus, setFocus] = useState<string>()
-  // The door last opened for the link: signing in, then verifying the email,
-  // which signing in to an unverified account does not ask for by itself.
-  const prompted = useRef<"start" | "verifyEmail">(undefined)
+  // Whether the reader is through the doors a link needs, opening the next
+  // one once: again only when it is a different door.
+  const throughDoors = useCallback(
+    (prompted: { current: Door | undefined }) => {
+      if (authenticated && user?.emailVerified) return true
+      // Signing up ends on verifying by itself; signing in does not.
+      if (authFlowStep === "verifyEmail") prompted.current = "verifyEmail"
+      if (authFlowStep) return false
+      const door = authenticated ? "verifyEmail" : "start"
+      if (prompted.current !== door) signIn()
+      prompted.current = door
+      return false
+    },
+    [authenticated, user?.emailVerified, authFlowStep, signIn]
+  )
+  const prompted = useRef<Door>(undefined)
   // Once acted on, until the address lets go of it.
   const acted = useRef<string>(undefined)
+  // A link acted on leaves the address, so a reload does not act again.
+  const letGo = useCallback(
+    () =>
+      router.replace(maple.conference(conference), undefined, {
+        shallow: true,
+        scroll: false
+      }),
+    [router, conference]
+  )
   useEffect(() => {
     if (!linked) {
       acted.current = undefined
@@ -567,10 +599,7 @@ function Details({
     if (acted.current === linked) return
     const done = () => {
       acted.current = linked
-      return router.replace(maple.conference(conference), undefined, {
-        shallow: true,
-        scroll: false
-      })
+      return letGo()
     }
     const parent = byId.get(linked)
     // A cosign's card is the one it cosigns.
@@ -583,20 +612,12 @@ function Details({
       setFocus(card)
       done()
     }
-    if (!parent) return refuse("removed")
-    if (uncosignable(parent)) return refuse("not_cosignable")
-    if (!taking) return refuse("closed")
-    if (!authenticated || !user?.emailVerified) {
-      // Signing up ends on verifying by itself; signing in does not.
-      if (authFlowStep === "verifyEmail") prompted.current = "verifyEmail"
-      if (authFlowStep) return
-      const door = authenticated ? "verifyEmail" : "start"
-      if (prompted.current !== door) signIn()
-      prompted.current = door
-      return
-    }
+    if (!parent) return refuse("cosign_link_removed")
+    if (uncosignable(parent)) return refuse("cosign_link_not_cosignable")
+    if (!taking) return refuse("cosign_link_closed")
+    if (!throughDoors(prompted)) return
     if (mine) {
-      setRefusal("filed")
+      setRefusal("cosign_link_filed")
       done().then(() => jumpToSection("your-input"))
       return
     }
@@ -607,16 +628,49 @@ function Details({
     authLoading,
     loading,
     feedError,
-    router,
-    conference,
+    letGo,
     byId,
     taking,
-    authenticated,
-    user?.emailVerified,
-    authFlowStep,
-    signIn,
+    throughDoors,
     mine,
     startCosign
+  ])
+
+  // A link to edit the reader's own input (`?edit=1`) opens it in the panel,
+  // as its card's Edit does, once the feed and the reader are known; with no
+  // input of theirs, the panel to write one. Like the link to cosign, it waits
+  // in the address while the reader signs in.
+  const editLinked = router.query.edit !== undefined
+  const editPrompted = useRef<Door>(undefined)
+  const editActed = useRef(false)
+  useEffect(() => {
+    if (!editLinked) {
+      editActed.current = false
+      editPrompted.current = undefined
+      return
+    }
+    if (authLoading || loading || feedError || editActed.current) return
+    const done = () => {
+      editActed.current = true
+      letGo()
+    }
+    if (!taking) {
+      setRefusal("edit_link_closed")
+      return done()
+    }
+    if (!throughDoors(editPrompted)) return
+    // With no input of the reader's, edit writes one (compose).
+    edit()
+    done()
+  }, [
+    editLinked,
+    authLoading,
+    loading,
+    feedError,
+    letGo,
+    taking,
+    throughDoors,
+    edit
   ])
 
   // The tabs hold under the title, so they need its height.
@@ -728,7 +782,7 @@ function Details({
                 </TitleRow>
                 {refusal && (
                   <LinkNotice role="status">
-                    {t(`input.cosign_link_${refusal}`)}
+                    {t(`input.${refusal}`)}
                     <Close
                       type="button"
                       aria-label={t("input.close")}
@@ -878,7 +932,9 @@ function InputPanel({
     step === "review"
       ? `input.${mode}review_title`
       : !cosigning
-      ? "input.panel_title"
+      ? edit.publication
+        ? "input.edit_title"
+        : "input.panel_title"
       : edit.publication
       ? "input.cosign_edit_title"
       : "input.cosign_title"

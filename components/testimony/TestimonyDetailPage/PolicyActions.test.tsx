@@ -188,11 +188,11 @@ describe("PolicyActions", () => {
       )
     }
 
-    it("sends an edit to the conference page while it is appointed", () => {
+    it("sends an edit to the conference page's edit panel while it is appointed", () => {
       onConference("appointed")
       expect(
         screen.getByText("Edit Your Input for Data Privacy").closest("a")
-      ).toHaveAttribute("href", "/conferences/194/data-privacy")
+      ).toHaveAttribute("href", "/conferences/194/data-privacy?edit=1")
     })
 
     it("offers no edit once the conference has reported", () => {

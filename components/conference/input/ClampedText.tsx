@@ -10,13 +10,16 @@ const Wrap = styled.div`
 
 /** The text and its measuring twin are set identically; Entry sets unclamped
  * text with it too, scaled with its card (sc). */
-export const Body = styled.p<{ $small: boolean }>`
+export const Body = styled.p<{ $small: boolean; $plain?: boolean }>`
   margin: 0;
   font-size: ${({ $small }) => ($small ? sc(13) : sc(14))};
   line-height: 1.55;
   /* A step under the names' near-black. */
   color: ${ink.midheavy};
   white-space: pre-line;
+  /* Plain, in the type of what it is set in, as outside a conference card. */
+  ${({ $plain }) =>
+    $plain ? "font-family: inherit; font-size: inherit; color: inherit;" : ""}
 `
 
 const Measure = styled(Body)`
@@ -46,12 +49,15 @@ const More = styled.button`
 export function ClampedText({
   text,
   lines = 6,
-  small = false
+  small = false,
+  plain = false
 }: {
   text: string
   lines?: number
   /** A step down, for a card too narrow for the full size. */
   small?: boolean
+  /** In the type of what it is set in rather than the card's (Body). */
+  plain?: boolean
 }) {
   const { t } = useTranslation("conferences")
   const [expanded, setExpanded] = useState(false)
@@ -93,8 +99,8 @@ export function ClampedText({
   const collapsed = !expanded && cutoff !== null
   return (
     <Wrap ref={wrapRef}>
-      <Measure ref={measureRef} aria-hidden $small={small} />
-      <Body $small={small}>
+      <Measure ref={measureRef} aria-hidden $small={small} $plain={plain} />
+      <Body $small={small} $plain={plain}>
         {collapsed ? `${text.slice(0, cutoff!).trimEnd()}… ` : `${text} `}
         {cutoff !== null && (
           <More type="button" onClick={() => setExpanded(x => !x)}>

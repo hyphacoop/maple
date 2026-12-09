@@ -86,19 +86,25 @@ export const maple = {
   conferences: () => `/conferences`,
   conferenceExplorer: () => `/conferences/explorer`,
   conferenceTutorial: () => `/conferences/tutorial`,
-  /** With `cosign`, the page opens that input's cosign panel. */
+  /** With `cosign`, the page opens that input's cosign panel; with `edit`,
+   * the reader's own input in the panel. */
   conference: ({
     court,
     id,
-    cosign
+    cosign,
+    edit
   }: {
     court: number
     id: string
     cosign?: string
-  }) =>
-    `/conferences/${court}/${id}${
-      cosign ? `?${new URLSearchParams({ cosign }).toString()}` : ""
-    }`,
+    edit?: boolean
+  }) => {
+    const query = new URLSearchParams({
+      ...(cosign ? { cosign } : {}),
+      ...(edit ? { edit: "1" } : {})
+    }).toString()
+    return `/conferences/${court}/${id}${query ? `?${query}` : ""}`
+  },
   hearing: ({ eventId }: { eventId: number }) => `/hearing/${eventId}`,
   testimony: ({ publishedId }: { publishedId: string }) =>
     `/testimony/${publishedId}`,

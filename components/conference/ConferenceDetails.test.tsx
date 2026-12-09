@@ -93,6 +93,8 @@ const profile = { representative: { id: "AHP1" } }
 let mockItems: object[] = []
 // A draft left on the reader's slot from before.
 let mockDraft: object | undefined
+// What the reader has posted on the conference, as the edit hook reads it.
+let mockPublication: object | undefined
 jest.mock("../db", () => ({
   useProfile: () => ({ profile }),
   useConferenceTestimony: () => ({ items: mockItems, loading: false }),
@@ -104,6 +106,7 @@ jest.mock("../db", () => ({
       loading: false,
       draftLoading: false,
       draft: mockDraft,
+      publication: mockPublication,
       saveDraft: noop,
       publishTestimony: noop,
       discardDraft: noop
@@ -770,6 +773,95 @@ describe("ConferenceDetails", () => {
       render(<ConferenceDetails {...props} />)
       fireEvent.click(screen.getByRole("button", { name: "input.close" }))
       expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    })
+  })
+
+  describe("a link to edit the reader's input", () => {
+    const parent = {
+      id: "t1",
+      authorUid: "org",
+      authorDisplayName: "Example Coalition",
+      fullName: "Example Coalition",
+      authorRole: "organization",
+      position: "passSomething",
+      content: "The letter.",
+      publishedAt: { toDate: () => new Date(2026, 9, 1) }
+    }
+    const own = { ...parent, id: "t2", authorUid: "reader", authorRole: "user" }
+    const address = "/conferences/194/student-learning-and-mental-health"
+    const letGo = () =>
+      expect(mockReplace).toHaveBeenCalledWith(address, undefined, {
+        shallow: true,
+        scroll: false
+      })
+    beforeEach(() => {
+      mockItems = [parent, own]
+      mockQuery = { edit: "1" }
+      mockDraft = undefined
+      window.matchMedia = jest.fn(() => ({ matches: true })) as never
+    })
+    afterEach(() => {
+      mockPublication = undefined
+    })
+
+    it("opens the reader's input in the panel, and lets go of the link", () => {
+      mockUser = { uid: "reader", emailVerified: true }
+      mockPublication = own
+      render(<ConferenceDetails {...props} />)
+      expect(
+        screen.getByRole("dialog", { name: "input.edit_title" })
+      ).toBeInTheDocument()
+      letGo()
+    })
+
+    it("opens a cosign as one, its note alone", () => {
+      mockItems = [
+        parent,
+        { ...own, cosignOfId: "t1", cosignOfAuthorUid: "org" }
+      ]
+      mockUser = { uid: "reader", emailVerified: true }
+      render(<ConferenceDetails {...props} />)
+      expect(
+        screen.getByRole("dialog", { name: "input.cosign_title" })
+      ).toBeInTheDocument()
+      letGo()
+    })
+
+    it("opens the panel to write one where the reader has none", () => {
+      mockItems = [parent]
+      mockUser = { uid: "reader", emailVerified: true }
+      render(<ConferenceDetails {...props} />)
+      expect(
+        screen.getByRole("dialog", { name: "input.panel_title" })
+      ).toBeInTheDocument()
+      letGo()
+    })
+
+    it("sends a signed-out reader to sign in once, keeping the link, and picks up after", () => {
+      const { rerender } = render(<ConferenceDetails {...props} />)
+      expect(mockDispatch).toHaveBeenCalledTimes(1)
+      expect(mockDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({ payload: "start" })
+      )
+      expect(mockReplace).not.toHaveBeenCalled()
+
+      mockUser = { uid: "reader", emailVerified: true }
+      rerender(<ConferenceDetails {...props} />)
+      expect(
+        screen.getByRole("dialog", { name: "input.panel_title" })
+      ).toBeInTheDocument()
+      expect(mockDispatch).toHaveBeenCalledTimes(1)
+    })
+
+    it("says the conference has closed, without asking a reader to sign in", () => {
+      const reported = { ...conference, status: "reportFiled" as const }
+      render(<ConferenceDetails {...props} conference={reported} />)
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "input.edit_link_closed"
+      )
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(mockDispatch).not.toHaveBeenCalled()
+      letGo()
     })
   })
 

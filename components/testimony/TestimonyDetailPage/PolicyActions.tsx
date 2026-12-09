@@ -181,7 +181,7 @@ export const PolicyActions: FC<React.PropsWithChildren<PolicyActionsProps>> = ({
           billName={`${isUser ? "Edit" : "Add"} Your Input for ${conferenceName(
             conference
           )}`}
-          href={maple.conference(conference)}
+          href={maple.conference({ ...conference, edit: isUser })}
         />
       )
   } else if (canEditBallotQuestionTestimony)
